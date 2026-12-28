@@ -91,6 +91,9 @@ type DataLoadInfo struct {
 	VolumeMounts []corev1.VolumeMount `json:"volumeMounts,omitempty"`
 
 	Volumes []corev1.Volume `json:"volumes,omitempty"`
+
+	// PodTemplate is the fully composed template when the runtime class supplies one.
+	PodTemplate *corev1.PodTemplateSpec `json:"podTemplate,omitempty"`
 }
 
 type Env struct {

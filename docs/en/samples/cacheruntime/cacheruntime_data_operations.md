@@ -81,7 +81,64 @@ dataOperationSpecs:
 | `name` | string | Yes | Operation type identifier. Currently supported values:<br>• `DataLoad`: Data preloading operation<br>• `DataMigrate`: Data migration operation (not yet supported)<br>• `DataBackup`: Data backup operation (not yet supported) |
 | `command` | []string | Yes | Command to execute in the container (entrypoint), typically set to `["/bin/bash", "-c"]` to support script execution                                                                  |
 | `args` | []string | Yes | Arguments for the command, usually containing the complete execution script. The script can use environment variables injected by Fluid (see below)                                                                               |
-| `image` | string | No | Container image used for the operation.<br>• **If not specified**: Defaults to using the `worker` component image from `CacheRuntimeClass`<br>• **If specified**: Uses a custom dedicated image (suitable for scenarios requiring special tools)                |
+| `image` | string | No | Container image used for the operation.<br>• **If not specified**: Uses the template image, then the `worker` component image from `CacheRuntimeClass`<br>• **If specified**: Uses a custom dedicated image (suitable for scenarios requiring special tools)                |
+
+### DataLoad dependencies and pod templates
+
+DataLoad can mount ConfigMaps defined in the class's `extraResources` and
+dataset encrypt-option Secrets. Secret mounting is disabled by default.
+The optional `template` supplies a PodTemplateSpec, including init containers
+and shared volumes. The first container runs DataLoad. Operation-level image,
+command and args override the corresponding template fields when specified.
+DataLoad scheduling settings take precedence and resource requirements are
+merged by key with the template. Fluid sets the pod restart policy to `Never` and supplies the
+DataLoad environment variables.
+
+For example, add the following fields to an existing CacheRuntimeClass.
+The init container reads the mounted ConfigMap and writes a file to a shared
+volume for the loader. Replace the example images and commands with those
+provided by your runtime.
+
+```yaml
+extraResources:
+  configMaps:
+    - name: loader-config
+      data:
+        loader.conf: "mode=cache"
+dataOperationSpecs:
+  - name: DataLoad
+    image: example/loader:1
+    command: ["/app/load"]
+    args: ["--config", "/work/loader.conf"]
+    dependencies:
+      extraResources:
+        configMaps:
+          - name: loader-config
+            mountPath: /etc/loader-config
+      secretMount:
+        enabled: true
+    template:
+      spec:
+        initContainers:
+          - name: prepare-config
+            image: busybox:1.36
+            command: ["sh", "-c", "cp /etc/loader-config/loader.conf /work/loader.conf"]
+            volumeMounts:
+              - name: work
+                mountPath: /work
+        containers:
+          - name: dataloader
+            volumeMounts:
+              - name: work
+                mountPath: /work
+        volumes:
+          - name: work
+            emptyDir: {}
+```
+
+Fluid mounts the declared ConfigMaps in the first init container and the
+DataLoad container. Enabled dataset Secrets are mounted in the DataLoad
+container under `/etc/fluid/secrets/<secret-name>`.
 
 ### Available Environment Variables
 

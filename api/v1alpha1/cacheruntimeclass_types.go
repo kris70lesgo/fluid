@@ -190,7 +190,7 @@ type DataOperationSpec struct {
 	// +kubebuilder:validation:Enum=DataLoad;DataBackup;DataMigrate;DataProcess
 	Name string `json:"name"`
 
-	// Image the image for data operation, if not existed, use the runtime/runtimeclass defined worker image.
+	// Image overrides the template image. If neither is set, use the worker image.
 	// +optional
 	Image string `json:"image,omitempty"`
 
@@ -199,6 +199,16 @@ type DataOperationSpec struct {
 
 	// Args for data operation Pod container
 	Args []string `json:"args,omitempty"`
+
+	// Template describes the DataLoad pod. The first container runs the operation.
+	// Image, command and args set on the operation override the template values.
+	// +optional
+	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
+
+	// Dependencies specifies ConfigMaps and dataset secrets to mount into the pod.
+	// Secret mounting is disabled unless explicitly enabled.
+	// +optional
+	Dependencies RuntimeComponentDependencies `json:"dependencies,omitempty"`
 }
 
 // CacheRuntimeClassList contains a list of CacheRuntimeClass

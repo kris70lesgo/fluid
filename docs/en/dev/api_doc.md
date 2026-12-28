@@ -636,9 +636,11 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `name` _string_ | Name is the data operation name like DataLoad, DataBackup, DataMigrate etc. |  | Enum: [DataLoad DataBackup DataMigrate DataProcess] <br /> |
-| `image` _string_ | Image the image for data operation, if not existed, use the runtime/runtimeclass defined worker image. |  | Optional: \{\} <br /> |
+| `image` _string_ | Image overrides the template image. If neither is set, use the worker image. |  | Optional: \{\} <br /> |
 | `command` _string array_ | Command for data operation Pod container |  |  |
 | `args` _string array_ | Args for data operation Pod container |  |  |
+| `template` _[PodTemplateSpec](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.35/#podtemplatespec-v1-core)_ | Template describes the DataLoad pod. The first container runs the operation.<br />Image, command and args set on the operation override the template values. |  | Optional: \{\} <br /> |
+| `dependencies` _[RuntimeComponentDependencies](#runtimecomponentdependencies)_ | Dependencies specifies ConfigMaps and dataset secrets to mount into the pod.<br />Secret mounting is disabled unless explicitly enabled. |  | Optional: \{\} <br /> |
 
 
 #### DataProcess

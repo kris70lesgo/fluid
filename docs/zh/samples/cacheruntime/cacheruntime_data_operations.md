@@ -81,7 +81,17 @@ dataOperationSpecs:
 | `name` | string |  是 | 操作类型标识符，当前支持的值：<br>• `DataLoad`：数据预热操作<br>•  `DataMigrate`：数据迁移操作（暂未支持)<br>• `DataBackup`：数据备份操作（暂未支持) |
 | `command` | []string |  是 | 容器中执行的命令（entrypoint），通常设置为 `["/bin/bash", "-c"]` 以支持脚本执行                                                                  |
 | `args` | []string |  是 | 命令的参数，通常包含完整的执行脚本。脚本中可使用 Fluid 注入的环境变量（见下文）                                                                               |
-| `image` | string |  否 | 操作使用的容器镜像。<br>• **如果不指定**：默认使用 `CacheRuntimeClass` 中 `worker` 组件的镜像<br>• **如果指定**：使用自定义的专用镜像（适用于需要特殊工具的场景）                |
+| `image` | string |  否 | 操作使用的容器镜像。<br>• **如果不指定**：优先使用模板镜像，其次使用 `CacheRuntimeClass` 中 `worker` 组件的镜像<br>• **如果指定**：使用自定义的专用镜像（适用于需要特殊工具的场景）                |
+
+### DataLoad 依赖和 Pod 模板
+
+DataLoad 可以挂载 `extraResources` 中定义的 ConfigMap，以及数据集加密选项引用的
+Secret。默认不挂载 Secret，需通过 `dependencies.secretMount.enabled` 显式启用。
+可选的 `template` 支持初始化容器和共享卷，第一个容器执行 DataLoad。
+操作中指定的镜像、命令和参数优先于模板中的对应字段。Fluid 会设置 Pod 的重启策略
+为 `Never`，并注入 DataLoad 环境变量。
+
+配置示例见[英文文档](../../../en/samples/cacheruntime/cacheruntime_data_operations.md#dataload-dependencies-and-pod-templates)。
 
 ### 可用环境变量
 

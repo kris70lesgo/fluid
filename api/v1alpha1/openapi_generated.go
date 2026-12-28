@@ -2765,7 +2765,7 @@ func schema_fluid_cloudnative_fluid_api_v1alpha1_DataOperationSpec(ref common.Re
 					},
 					"image": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Image the image for data operation, if not existed, use the runtime/runtimeclass defined worker image.",
+							Description: "Image overrides the template image. If neither is set, use the worker image.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -2800,10 +2800,25 @@ func schema_fluid_cloudnative_fluid_api_v1alpha1_DataOperationSpec(ref common.Re
 							},
 						},
 					},
+					"template": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Template describes the DataLoad pod. The first container runs the operation. Image, command and args set on the operation override the template values.",
+							Ref:         ref("k8s.io/api/core/v1.PodTemplateSpec"),
+						},
+					},
+					"dependencies": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Dependencies specifies ConfigMaps and dataset secrets to mount into the pod. Secret mounting is disabled unless explicitly enabled.",
+							Default:     map[string]interface{}{},
+							Ref:         ref("github.com/fluid-cloudnative/fluid/api/v1alpha1.RuntimeComponentDependencies"),
+						},
+					},
 				},
 				Required: []string{"name"},
 			},
 		},
+		Dependencies: []string{
+			"github.com/fluid-cloudnative/fluid/api/v1alpha1.RuntimeComponentDependencies", "k8s.io/api/core/v1.PodTemplateSpec"},
 	}
 }
 

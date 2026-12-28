@@ -121,6 +121,91 @@ var _ = Describe("DataLoad genDataLoadValue Tests", Label("pkg.ddc.cache.engine.
 	})
 
 	Describe("genDataLoadValue", func() {
+		It("mounts declared ConfigMaps and explicitly enabled dataset secrets", func() {
+			runtimeClass.ExtraResources.ConfigMaps = []datav1alpha1.ConfigMapRuntimeExtraResource{{Name: "config"}}
+			runtimeClass.DataOperationSpecs[0].Dependencies = datav1alpha1.RuntimeComponentDependencies{
+				ExtraResources: &datav1alpha1.ExtraResourcesComponentDependency{
+					ConfigMaps: []datav1alpha1.ConfigMapDependencyConfig{{Name: "config", MountPath: "/etc/config"}},
+				},
+				SecretMount: &datav1alpha1.SecretMountComponentDependency{Enabled: true},
+			}
+			dataset.Spec.SharedEncryptOptions = []datav1alpha1.EncryptOption{{
+				ValueFrom: datav1alpha1.EncryptOptionSource{SecretKeyRef: datav1alpha1.SecretKeySelector{Name: "credentials"}},
+			}}
+			val, err := engine.genDataLoadValue(ctx, dataset, runtimeObj, runtimeClass, dataload)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(val.DataLoadInfo.Volumes).To(ContainElements(
+				HaveField("ConfigMap", &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: "config"}}),
+				HaveField("Secret", &corev1.SecretVolumeSource{SecretName: "credentials"}),
+			))
+			Expect(val.DataLoadInfo.VolumeMounts).To(ContainElements(
+				HaveField("MountPath", "/etc/config"),
+				HaveField("MountPath", getSecretMountPath("credentials")),
+			))
+		})
+
+		It("rejects an undefined ConfigMap dependency", func() {
+			runtimeClass.DataOperationSpecs[0].Dependencies.ExtraResources = &datav1alpha1.ExtraResourcesComponentDependency{
+				ConfigMaps: []datav1alpha1.ConfigMapDependencyConfig{{Name: "missing", MountPath: "/etc/config"}},
+			}
+			_, err := engine.genDataLoadValue(ctx, dataset, runtimeObj, runtimeClass, dataload)
+			Expect(err).To(MatchError(ContainSubstring("undefined config map")))
+		})
+
+		It("composes a pod template for config generation", func() {
+			op := &runtimeClass.DataOperationSpecs[0]
+			op.Image = "loader:1"
+			op.Template = &corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"team": "cache"}},
+				Spec: corev1.PodSpec{
+					ServiceAccountName: "loader",
+					Containers:         []corev1.Container{{Name: "load", Image: "ignored:1", Env: []corev1.EnvVar{{Name: "CUSTOM", Value: "yes"}}}},
+					InitContainers:     []corev1.Container{{Name: "render", Image: "renderer:1"}},
+				},
+			}
+			runtimeClass.ExtraResources.ConfigMaps = []datav1alpha1.ConfigMapRuntimeExtraResource{{Name: "config"}}
+			op.Dependencies.ExtraResources = &datav1alpha1.ExtraResourcesComponentDependency{
+				ConfigMaps: []datav1alpha1.ConfigMapDependencyConfig{{Name: "config", MountPath: "/etc/config"}},
+			}
+			val, err := engine.genDataLoadValue(ctx, dataset, runtimeObj, runtimeClass, dataload)
+			Expect(err).NotTo(HaveOccurred())
+			tmpl := val.DataLoadInfo.PodTemplate
+			Expect(tmpl).NotTo(BeNil())
+			Expect(tmpl.Spec.ServiceAccountName).To(Equal("loader"))
+			Expect(tmpl.Spec.Containers[0].Image).To(Equal("loader:1"))
+			Expect(tmpl.Spec.Containers[0].Command).To(Equal(op.Command))
+			Expect(tmpl.Spec.Containers[0].Env).To(ContainElements(
+				corev1.EnvVar{Name: "CUSTOM", Value: "yes"},
+				corev1.EnvVar{Name: "FLUID_RUNTIME_CONFIG_PATH", Value: engine.getRuntimeConfigPath()},
+				corev1.EnvVar{Name: "FLUID_DATALOAD_METADATA", Value: "true"},
+				corev1.EnvVar{Name: "FLUID_DATALOAD_DATA_PATH", Value: "/data"},
+			))
+			Expect(tmpl.Spec.InitContainers[0].VolumeMounts).To(ContainElement(HaveField("MountPath", "/etc/config")))
+			Expect(tmpl.Spec.InitContainers[0].Env).To(ContainElement(corev1.EnvVar{
+				Name: "FLUID_RUNTIME_CONFIG_PATH", Value: engine.getRuntimeConfigPath(),
+			}))
+			Expect(val.DataLoadInfo.Labels).To(HaveKeyWithValue("team", "cache"))
+			Expect(op.Template.Spec.Containers[0].Image).To(Equal("ignored:1"))
+			Expect(op.Template.Spec.InitContainers[0].VolumeMounts).To(BeEmpty())
+		})
+
+		It("uses the template image and does not mount secrets by default", func() {
+			op := &runtimeClass.DataOperationSpecs[0]
+			op.Image, op.Command, op.Args = "", nil, nil
+			op.Template = &corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+				Containers: []corev1.Container{{Name: "loader", Image: "template:1"}},
+			}}
+			dataset.Spec.SharedEncryptOptions = []datav1alpha1.EncryptOption{{
+				ValueFrom: datav1alpha1.EncryptOptionSource{SecretKeyRef: datav1alpha1.SecretKeySelector{Name: "credentials"}},
+			}}
+			val, err := engine.genDataLoadValue(ctx, dataset, runtimeObj, runtimeClass, dataload)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(val.DataLoadInfo.PodTemplate.Spec.Containers[0].Image).To(Equal("template:1"))
+			for _, volume := range val.DataLoadInfo.Volumes {
+				Expect(volume.Secret).To(BeNil())
+			}
+		})
+
 		Context("when volume/mount wiring is correct", func() {
 			It("should produce volumes referencing the correct ConfigMap", func() {
 				val, err := engine.genDataLoadValue(ctx, dataset, runtimeObj, runtimeClass, dataload)

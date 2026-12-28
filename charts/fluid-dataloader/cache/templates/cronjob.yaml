@@ -34,7 +34,9 @@ spec:
             sidecar.istio.io/inject: "false"
           {{- if .Values.dataloader.annotations }}
           {{- range $key, $val := .Values.dataloader.annotations }}
+          {{- if ne $key "sidecar.istio.io/inject" }}
             {{ $key | quote }}: {{ $val | quote }}
+          {{- end }}
           {{- end }}
           {{- end }}
           labels:
@@ -46,10 +48,15 @@ spec:
             {{- include "library.fluid.labels" . | nindent 12 }}
           {{- if .Values.dataloader.labels }}
           {{- range $key, $val := .Values.dataloader.labels }}
+          {{- if not (has $key (list "release" "role" "app" "targetDataset" "cronjob" "app.kubernetes.io/name" "app.kubernetes.io/instance" "app.kubernetes.io/managed-by" "fluid.io/managed-by" "fluid.io/dataset-id")) }}
             {{ $key | quote }}: {{ $val | quote }}
           {{- end }}
           {{- end }}
+          {{- end }}
         spec:
+          {{- if .Values.dataloader.podTemplate }}
+          {{- toYaml .Values.dataloader.podTemplate.spec | nindent 10 }}
+          {{- else }}
           {{- include "library.fluid.dataload.cronJobCommonTemplateSpec" . | nindent 10 }}
           containers:
             - name: dataloader
@@ -97,5 +104,6 @@ spec:
           {{- if .Values.dataloader.volumes }}
           volumes:
 {{ toYaml .Values.dataloader.volumes | indent 12 }}
+          {{- end }}
           {{- end }}
 {{- end }}
